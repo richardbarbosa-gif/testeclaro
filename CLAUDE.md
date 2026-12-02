@@ -20,6 +20,8 @@ profissional e "encantar", no computador e no celular. Idioma de tudo: **portugu
 - Texto vindo dos dados entra no DOM só via `textContent` (função `h()` em `app.js`). Nunca `innerHTML`.
 - CSP restritiva (só `'self'`): **nada de CDN**. Fonte Plus Jakarta Sans é auto-hospedada (`assets/fonts`, OFL).
 
+**Meses publicados:** DDD 18 = out/26 (planilha com observação) e nov/26 (extração do sistema); DDD 14 = set/26 e out/26.
+
 ## Estrutura
 
 ```
@@ -79,13 +81,20 @@ No celular (<1024px): barra vermelha com troca de DDD, filtros em gaveta, abas f
 Uma aba por DDD/mês (ex.: `Planilha2` = DDD 18 out, `DDD14set`, `DDD14out`), 1ª linha = cabeçalho:
 `Observação, FATO, CAUSA, SUBFALHA, AÇÃO, RX, barr (data/hora da baixa), Data da Agenda, REGIAO,
 NUM_CONTRATO, FECHAMENTO, TIPO_ORD_SRV, LOG, BX, BX1..BX4, NAP, END_COMPLETO, PARCEIRA, DDD`.
-Obrigatórias: `BX, REGIAO, Observação, Data da Agenda`. Aliases em `COLUNAS` (processar.py).
+Obrigatórias: `BX, REGIAO, Data da Agenda`. Aliases em `COLUNAS` (processar.py).
+
+**Extração do sistema** (ex.: `Pasta2.xlsx`, DDD 18 nov/26 — colunas `CD_BAIXA, AREA_DESPACHO, DATA_NOTA,
+NR_CONTRATO, DT_HORA_BAIXA, NM_EMPRESA_EXECUCAO, MUNICIPIO…`) também é aceita: não tem coluna DDD
+(use `--ddd 18 --mes 2026-11`) e **não tem Observação/FATO/CAUSA/SUBFALHA/LOG/endereço/NAP**. O processador grava
+`campos_ausentes` no mês e o painel: mostra aviso no topo, usa o motivo pelo código (`MOTIVO_POR_CODIGO`) quando
+o código já diz a causa, mostra reincidência/improdutivas como "não disponível" e não compara causas entre meses.
+Peça ao Richard a planilha com observação sempre que possível.
 
 ## Regras de negócio (`site/assets/js/regras.js`) — classificação roda no navegador
 
 - **Código analisado = `BX`**. `BX1..BX4` = códigos das visitas anteriores; `LOG` = nº de visitas anteriores.
 - **Motivo raiz**: `REGRAS` (regex em texto normalizado), **ordem = prioridade**; aplicadas na Observação →
-  SUBFALHA → CAUSA → "Sem informação" (origem guardada em `fonteMotivo`). A observação vence a SUBFALHA
+  SUBFALHA → CAUSA → definição do código (`MOTIVO_POR_CODIGO`, ex.: 106 = ausente) → "Sem informação" (origem guardada em `fonteMotivo`). A observação vence a SUBFALHA
   de propósito (SUBFALHA vem mal apontada). Armadilhas já tratadas: "estourou um cano" = vazamento (não chuva);
   "após troca normalizado / atingindo o contratado" aparece depois de reparo (não é "sem defeito");
   "caminhão" = carga alta; "CPFL"/"equipe da energia" = concessionária; "AONET/Zaaz/outra operadora" = terceiros.
@@ -120,7 +129,9 @@ Obrigatórias: `BX, REGIAO, Observação, Data da Agenda`. Aliases em `COLUNAS` 
 
 - **Trocar a senha temporária** por uma forte; considerar tornar o repositório privado.
 - Base de assinantes por DDD (total e por área) — para taxa de VT e p.p.
-- `AREA PRESIDENTE` (DDD 18) = Prudente, Venceslau ou Epitácio? Dicionário oficial dos códigos.
+- Dicionário oficial dos códigos. (`AREA PRESIDENTE` = Presidente Bernardes — confirmado na extração de nov/26.)
+- DDD 18 nov/26 veio sem observação: pedir a planilha de acompanhamento com observação para ter o motivo.
+- Parceira "C F EMPREEND ELETR TEL E SERV" (extração) = CANTOIA? Confirmar para unificar com outubro.
 - DDD14set linha 150: só observação, demais colunas vazias — dado deslocado na planilha original.
 
 ## Convenções

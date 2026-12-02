@@ -61,7 +61,8 @@ export const AREAS = {
   'AREA DRACENA': 'Dracena',
   'AREA PENAPOLIS': 'Penápolis',
   'AREA MIRANDOPOL': 'Mirandópolis',
-  'AREA PRESIDENTE': 'Presidente', // TODO confirmar: Prudente / Venceslau / Epitácio?
+  'AREA PRESIDENTE': 'Presidente Bernardes', // confirmado pela extração de nov/26 (MUNICIPIO)
+  'AREA ALVARES MA': 'Álvares Machado',
   'AREA ADAMANTINA': 'Adamantina',
   // DDD 14
   'AREA LENCOIS PA': 'Lençóis Paulista',
@@ -324,12 +325,27 @@ export function classificarTexto(txt) {
   return regra ? MOTIVO_POR_ID.get(regra.motivo) : null;
 }
 
-/** Motivo de uma visita: observação -> SUBFALHA -> CAUSA -> sem informação. */
+/**
+ * Último recurso: códigos cuja própria definição já diz a causa (ex.: 106 = cliente ausente).
+ * Códigos de reparo (566, 589, 584…) NÃO entram: a troca não diz o porquê.
+ */
+export const MOTIVO_POR_CODIGO = {
+  101: 'endereco', 106: 'ausente', 107: 'indisponivel', 203: 'nap_sem_sinal',
+  301: 'os_incorreta', 302: 'os_incorreta', 312: 'os_incorreta',
+  471: 'reconfiguracao', 474: 'mesh', 476: 'mesh', 510: 'defeito',
+  516: 'travado', 533: 'travado', 558: 'travado', 517: 'queimado', 521: 'intermitencia', 522: 'intermitencia',
+  534: 'reconfiguracao', 535: 'reconfiguracao', 536: 'reconfiguracao', 537: 'reconfiguracao',
+  549: 'normalizado', 550: 'orientacao', 552: 'orientacao', 555: 'normalizado', 556: 'normalizado', 557: 'normalizado', 560: 'equip_particular',
+};
+
+/** Motivo de uma visita: observação -> SUBFALHA -> CAUSA -> definição do código -> sem informação. */
 export function classificarVisita(r) {
   for (const [fonte, txt] of [['obs', r.obs], ['subfalha', r.subfalha], ['causa', r.causa]]) {
     const m = classificarTexto(txt);
     if (m) return { motivo: m, fonte };
   }
+  const pc = MOTIVO_POR_CODIGO[r.bx];
+  if (pc) return { motivo: MOTIVO_POR_ID.get(pc), fonte: 'codigo' };
   return { motivo: MOTIVO_SEM_INFO, fonte: 'nenhuma' };
 }
 

@@ -45,21 +45,23 @@ COLUNAS: dict[str, list[str]] = {
     "subfalha": ["subfalha", "sub falha"],
     "acao": ["acao"],
     "rx": ["rx"],
-    "data_baixa": ["barr", "data baixa", "dt baixa", "data execucao", "data da baixa"],
-    "data_agenda": ["data da agenda", "data agenda", "dt agenda"],
-    "regiao": ["regiao", "area"],
-    "contrato": ["num contrato", "contrato", "numero contrato"],
+    "data_baixa": ["barr", "data baixa", "dt baixa", "data execucao", "data da baixa", "dt hora baixa"],
+    "data_agenda": ["data da agenda", "data agenda", "dt agenda", "data nota"],
+    "regiao": ["regiao", "area", "area despacho"],
+    "contrato": ["num contrato", "contrato", "numero contrato", "nr contrato"],
     "fechamento": ["fechamento"],
     "tipo_os": ["tipo ord srv", "tipo ord serv", "tipo os"],
     "log": ["log"],
-    "bx": ["bx", "cod baixa", "codigo baixa", "codigo de baixa"],
+    "bx": ["bx", "cod baixa", "codigo baixa", "codigo de baixa", "cd baixa"],
     "bx1": ["bx1"], "bx2": ["bx2"], "bx3": ["bx3"], "bx4": ["bx4"],
     "nap": ["nap"],
     "endereco": ["end completo", "endereco", "endereco completo"],
-    "parceira": ["parceira", "empresa"],
+    "parceira": ["parceira", "empresa", "nm empresa execucao"],
     "ddd": ["ddd"],
 }
-OBRIGATORIAS = ["bx", "regiao", "obs", "data_agenda"]
+OBRIGATORIAS = ["bx", "regiao", "data_agenda"]
+# Sem estes, o painel avisa e esconde o que depende deles (motivo, reincidência, improdutivas…)
+ANALITICOS = ["obs", "fato", "causa", "subfalha", "log", "endereco", "nap"]
 
 
 def norm(txt) -> str:
@@ -97,6 +99,11 @@ def data_iso(v, com_hora=False):
     if isinstance(v, dt.date):
         return v.isoformat()
     s = str(v).strip()
+    try:  # ISO (ex.: 2026-11-30T00:00 da extração do sistema)
+        d = dt.datetime.fromisoformat(s.replace("Z", ""))
+        return d.strftime("%Y-%m-%dT%H:%M") if com_hora else d.strftime("%Y-%m-%d")
+    except ValueError:
+        pass
     for fmt in ("%d/%m/%Y %H:%M", "%d/%m/%Y %H:%M:%S", "%d/%m/%Y", "%Y-%m-%d %H:%M:%S", "%Y-%m-%d"):
         try:
             d = dt.datetime.strptime(s, fmt)
@@ -104,6 +111,16 @@ def data_iso(v, com_hora=False):
         except ValueError:
             continue
     return None
+
+
+def parceira_curta(nome):
+    """Nome curto da parceira (a extração do sistema traz a razão social)."""
+    if not nome:
+        return None
+    n = nome.upper()
+    if n.startswith("SCRIPT"):
+        return "SCRIPT"
+    return n
 
 
 def mapear_colunas(cabecalho: list) -> tuple[dict[str, int], list[str]]:
@@ -158,7 +175,7 @@ def processar(caminho: Path, ws, mes_forcado: str | None, ddd_forcado: str | Non
             "contrato": limpa(inteiro(g(row, "contrato")) or g(row, "contrato")),
             "endereco": limpa(g(row, "endereco")),
             "nap": limpa(g(row, "nap")),
-            "parceira": (limpa(g(row, "parceira")) or "").upper() or None,
+            "parceira": parceira_curta(limpa(g(row, "parceira"))),
             "tipo_os": limpa(g(row, "tipo_os")),
             "fechamento": limpa(g(row, "fechamento")),
             "fato": limpa(g(row, "fato")),
@@ -191,6 +208,9 @@ def processar(caminho: Path, ws, mes_forcado: str | None, ddd_forcado: str | Non
     if vazias:
         avisos.append(f"{vazias} linha(s) vazia(s) ignorada(s).")
 
+    faltam = [c for c in ANALITICOS if c not in mapa]
+    if faltam:
+        avisos.append(f"Aba sem as colunas {faltam}: motivo raiz/reincidência ficam limitados neste mês.")
     ano, m = int(mes[:4]), int(mes[5:7])
     return {
         "versao": 2,
@@ -204,6 +224,7 @@ def processar(caminho: Path, ws, mes_forcado: str | None, ddd_forcado: str | Non
         "total_linhas": len(registros),
         "base_assinantes": {"total": base_total, "por_regiao": base_regiao},
         "avisos": avisos,
+        "campos_ausentes": [c for c in ANALITICOS if c not in mapa],
         "registros": registros,
     }
 

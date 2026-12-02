@@ -205,6 +205,8 @@ const dddAtual = () => estado.dados.get(estado.ddd);
 const ordemMeses = () => dddAtual()?.ordem || [];
 const regsMes = (mes = estado.mes) => dddAtual()?.meses.get(mes)?.regs || [];
 const metaMes = (mes = estado.mes) => dddAtual()?.meses.get(mes)?.meta;
+/** O mês veio sem esta coluna? (ex.: extração do sistema sem observação/LOG) */
+const falta = (campo, mes = estado.mes) => !!mes && (metaMes(mes)?.campos_ausentes || []).includes(campo);
 const todosRegs = () => ordemMeses().flatMap((m) => regsMes(m));
 const mesAnterior = (mes = estado.mes) => { const o = ordemMeses(); const i = o.indexOf(mes); return i > 0 ? o[i - 1] : null; };
 
@@ -528,13 +530,17 @@ function insightsDDD(regs, regsAnt, ant) {
     const d = total - regsAnt.length;
     const dr = variacoes(regsAnt, regs, 'bx').filter((x) => x.d !== 0 && Math.sign(x.d) === Math.sign(d)).sort((a, b) => Math.abs(b.d) - Math.abs(a.d))[0];
     out.push(`Em ${mesNome(estado.mes)} foram **${fInt(total)} visitas**, **${fInt(Math.abs(d))} a ${d >= 0 ? 'mais' : 'menos'}** que em ${mesNome(ant)} (${fInt(regsAnt.length)})${dr ? `. O que mais ${d >= 0 ? 'subiu' : 'caiu'}: **${dr.k}** (${descCodigo(dr.k).toLowerCase()}), de ${fInt(dr.a)} para ${fInt(dr.b)}` : ''}.`);
-    const ve = variacoes(regsAnt, regs, 'eixo').filter((x) => !INDEF.has(x.k)).sort((a, b) => b.d - a.d)[0];
+    const ve = falta('obs') || falta('obs', ant) ? null : variacoes(regsAnt, regs, 'eixo').filter((x) => !INDEF.has(x.k)).sort((a, b) => b.d - a.d)[0];
     if (ve && ve.d >= 3) out.push(`O grupo **${rotEixo(ve.k)}** foi o que mais cresceu: de ${fInt(ve.a)} para **${fInt(ve.b)} visitas**.`);
   }
   const cods = ordenar(contar(regs, 'bx'));
   if (!estado.codigo) {
     const [c1, n1] = cods[0];
     out.push(`O código **${c1}** (${descCodigo(c1)}) lidera com **${vts(n1)}** — ${fPct(n1 / total)} do total.`);
+  }
+  if (falta('obs')) {
+    out.push(`Este mês veio da **extração do sistema, sem a observação do técnico**: volumes, códigos e cidades estão completos, mas o motivo raiz só aparece quando o próprio código indica a causa (ex.: 106 = cliente ausente). Para saber o porquê do 566 e do 589, é preciso a planilha com observação.`);
+    return out.slice(0, 8);
   }
   const eixos = ordenar(contar(regs.filter((r) => !INDEF.has(r.eixo)), 'eixo'));
   if (eixos.length) {
@@ -577,6 +583,11 @@ function insightsCidade(cidade, regsC, regsDDD, regsCAnt, ant, max = 4) {
       const dr = variacoes(regsCAnt, regsC, 'eixo').filter((x) => x.d !== 0 && Math.sign(x.d) === Math.sign(d) && !INDEF.has(x.k)).sort((a, b) => Math.abs(b.d) - Math.abs(a.d))[0];
       out.push(`${d > 0 ? 'Subiu' : 'Caiu'} de **${fInt(regsCAnt.length)}** em ${mesNome(ant)} para **${fInt(n)}** em ${mesNome(estado.mes)}${dr ? ` — o que mais ${d > 0 ? 'cresceu' : 'caiu'} foi ${rotEixo(dr.k).toLowerCase()} (${fInt(dr.a)} → ${fInt(dr.b)})` : ''}.`);
     }
+  }
+  if (falta('obs')) {
+    const [c1, n1] = ordenar(contar(regsC, 'bx'))[0];
+    out.push(`Principal código: **${c1}** (${descCodigo(c1).toLowerCase()}), ${vts(n1)} — ${fPct(n1 / n, 0)} da cidade.`);
+    return out.slice(0, max);
   }
   const ec = contar(regsC, 'eixo'); const ed = contar(regsDDD, 'eixo');
   const cand = [...ec].filter(([e, v]) => !INDEF.has(e) && v >= 3).map(([e, v]) => ({ e, v, sc: v / n, sd: (ed.get(e) || 0) / N }))
@@ -624,7 +635,7 @@ function viewGeral(el) {
     const d = total - regsAnt.length;
     const dr = variacoes(regsAnt, regs, 'bx').filter((x) => x.d !== 0 && Math.sign(x.d) === Math.sign(d)).sort((a, b) => Math.abs(b.d) - Math.abs(a.d))[0];
     frase = d === 0 ? `Mesmo volume de ${mesNome(ant)}. Principal grupo de causas: **${rotEixo(e1).toLowerCase()}**.`
-      : `**${fInt(Math.abs(d))} visitas a ${d > 0 ? 'mais' : 'menos'}** que em ${mesNome(ant)}${dr ? `, principalmente no **${dr.k}** (${descCodigo(dr.k).toLowerCase()}: de ${fInt(dr.a)} para ${fInt(dr.b)})` : ''}. Principal grupo de causas: **${rotEixo(e1).toLowerCase()}**.`;
+      : `**${fInt(Math.abs(d))} visitas a ${d > 0 ? 'mais' : 'menos'}** que em ${mesNome(ant)}${dr ? `, principalmente no **${dr.k}** (${descCodigo(dr.k).toLowerCase()}: de ${fInt(dr.a)} para ${fInt(dr.b)})` : ''}.${falta('obs') ? '' : ` Principal grupo de causas: **${rotEixo(e1).toLowerCase()}**.`}`;
   } else {
     frase = `O **${c1}** (${descCodigo(c1).toLowerCase()}) lidera com **${fPct(n1 / total, 0)}** das visitas. Principal grupo de causas: **${rotEixo(e1).toLowerCase()}** (${vts(ne1)}).`;
   }
@@ -658,8 +669,8 @@ function viewGeral(el) {
     kpi({ rotulo: 'Maior ofensor', valor: h('span', null, String(c1), h('small', { text: ` ${descCodigo(c1)}` })), sub: `${vts(n1)} · ${fPct(n1 / total)} do total${era(nAnt1, fInt)}`, dlt: nAnt1 != null ? delta(n1, nAnt1, { mesAnt: mAnt }) : null }),
     base ? kpi({ rotulo: 'Taxa de VT sobre a base', valor: fPct(taxa, 2), sub: `${fInt(total)} VTs ÷ ${fInt(base)} assinantes${era(taxaAnt, (v) => fPct(v, 2))}`, dlt: taxaAnt != null ? delta(taxa * 100, taxaAnt * 100, { tipo: 'pp', mesAnt: mAnt }) : null })
       : kpi({ rotulo: 'Taxa de VT sobre a base', valor: '—', classe: 'kpi--pendente', sub: h('span', null, estado.area ? 'Base por cidade ainda não informada.' : 'Informe a base de assinantes. ', estado.area ? null : h('button', { class: 'link-botao', type: 'button', text: 'Informar', onclick: abrirFiltros })) }),
-    kpi({ rotulo: 'Reincidência', valor: fPct(rein), sub: `${vts(regs.filter((r) => r.log > 0).length)} com visita anterior${era(reinAnt, (v) => fPct(v))}`, dlt: reinAnt != null ? delta(rein * 100, reinAnt * 100, { tipo: 'pp', mesAnt: mAnt }) : null }),
-    kpi({ rotulo: 'Improdutivas', valor: fPct(impr), sub: `${vts(regs.filter(imp).length)} sem reparo executado${era(imprAnt, (v) => fPct(v))}`, dlt: imprAnt != null ? delta(impr * 100, imprAnt * 100, { tipo: 'pp', mesAnt: mAnt }) : null }));
+    falta('log') ? kpi({ rotulo: 'Reincidência', valor: '—', classe: 'kpi--pendente', sub: 'não disponível neste mês (a extração não traz o LOG)' }) : kpi({ rotulo: 'Reincidência', valor: fPct(rein), sub: `${vts(regs.filter((r) => r.log > 0).length)} com visita anterior${falta('log', ant) ? '' : era(reinAnt, (v) => fPct(v))}`, dlt: reinAnt != null && !falta('log', ant) ? delta(rein * 100, reinAnt * 100, { tipo: 'pp', mesAnt: mAnt }) : null }),
+    falta('fato') ? kpi({ rotulo: 'Improdutivas', valor: '—', classe: 'kpi--pendente', sub: 'não disponível neste mês (a extração não traz o FATO)' }) : kpi({ rotulo: 'Improdutivas', valor: fPct(impr), sub: `${vts(regs.filter(imp).length)} sem reparo executado${falta('fato', ant) ? '' : era(imprAnt, (v) => fPct(v))}`, dlt: imprAnt != null && !falta('fato', ant) ? delta(impr * 100, imprAnt * 100, { tipo: 'pp', mesAnt: mAnt }) : null }));
 
   const partes = partesNatureza(regs);
   const natureza = cartao({ titulo: 'Natureza das causas', sub: 'De onde vêm as visitas — em vermelho, o que está na mão da operação.', acao: linkSeta('Causas', () => navegar('causas')) },
@@ -1116,7 +1127,9 @@ function viewComparativo(el) {
   const vc = variacoes(rA, rB, 'bx');
   const sobe = vc.filter((x) => x.d > 0).sort((x, y) => y.d - x.d);
   const desce = vc.filter((x) => x.d < 0).sort((x, y) => x.d - y.d);
+  const semCausa = falta('obs', a) || falta('obs', b);
   const motor = (x) => {
+    if (semCausa) return '';
     const m = variacoes(rA.filter((r) => r.bx === x.k), rB.filter((r) => r.bx === x.k), 'motivo').filter((v) => v.d !== 0 && Math.sign(v.d) === Math.sign(x.d) && v.k !== 'sem_info').sort((p2, q) => Math.abs(q.d) - Math.abs(p2.d))[0];
     return m ? `${m.d > 0 ? '↑' : '↓'} ${rotMotivo(m.k).toLowerCase()}: ${fInt(m.a)} → ${fInt(m.b)}` : '';
   };
@@ -1143,17 +1156,18 @@ function viewComparativo(el) {
     })) : h('p', { class: 'vazio', text: tipo === 'sobe' ? 'Nenhum código subiu.' : 'Nenhum código caiu.' }));
 
   const pct = (arr, fn) => (arr.length ? arr.filter(fn).length / arr.length : 0);
-  const ind = (rot, fn) => {
+  const ind = (rot, fn, campo) => {
+    if (falta(campo, a) || falta(campo, b)) return null;
     const va = pct(rA, fn); const vb = pct(rB, fn);
     return kpi({ rotulo: rot, valor: fPct(vb), dlt: delta(vb * 100, va * 100, { tipo: 'pp' }), sub: `era ${fPct(va)} em ${mesNome(a)}`, classe: 'kpi--compacto' });
   };
   const bA = baseEfetiva(a); const bB = baseEfetiva(b);
   const kpis = h('div', { class: 'kpis-linha' },
     bA && bB ? kpi({ rotulo: 'Taxa de VT', valor: fPct(rB.length / bB, 2), dlt: delta((rB.length / bB) * 100, (rA.length / bA) * 100, { tipo: 'pp' }), sub: `era ${fPct(rA.length / bA, 2)} em ${mesNome(a)}`, classe: 'kpi--compacto' }) : null,
-    ind('Reincidência', (r) => r.log > 0),
-    ind('Improdutivas', (r) => norm(r.fato) === 'improdutiva'),
-    ind('Causas externas', (r) => r.natureza === 'externa'),
-    ind('Sem causa identificável', (r) => r.natureza === 'indefinida'));
+    ind('Reincidência', (r) => r.log > 0, 'log'),
+    ind('Improdutivas', (r) => norm(r.fato) === 'improdutiva', 'fato'),
+    ind('Causas externas', (r) => r.natureza === 'externa', 'obs'),
+    ind('Sem causa identificável', (r) => r.natureza === 'indefinida', 'obs'));
 
   const movCod = vc.filter((x) => x.d !== 0).sort((x, y) => y.d - x.d);
   const sobeT = movCod.filter((x) => x.d > 0); const desceT = movCod.filter((x) => x.d < 0);
@@ -1165,12 +1179,13 @@ function viewComparativo(el) {
 
   const va = variacoes(cA, cB, 'area').sort((x, y) => y.d - x.d).map((x) => {
     const dr = variacoes(cA.filter((r) => r.area === x.k), cB.filter((r) => r.area === x.k), 'eixo').filter((v) => v.d !== 0 && Math.sign(v.d) === Math.sign(x.d) && !INDEF.has(v.k)).sort((p2, q) => Math.abs(q.d) - Math.abs(p2.d))[0];
-    return { ...x, rotulo: x.k, nota: dr ? `${x.d > 0 ? 'puxado por' : 'maior queda em'} ${rotEixo(dr.k).toLowerCase()} (${fSinal(dr.d)})` : '' };
+    return { ...x, rotulo: x.k, nota: dr && !semCausa ? `${x.d > 0 ? 'puxado por' : 'maior queda em'} ${rotEixo(dr.k).toLowerCase()} (${fSinal(dr.d)})` : '' };
   });
   const tabCid = cartao({ titulo: 'Por cidade', sub: `${mesNomeCap(a)} × ${mesNomeCap(b)}${estado.codigo ? ` · código ${estado.codigo}` : ''} · clique para abrir a cidade` },
     tabelaComparativa(va, { mesA: a, mesB: b, rotuloCol: 'Cidade', onclick: (x) => alternarArea(x.k, { irPara: 'cidades' }) }));
   const ve = variacoes(cA, cB, 'eixo').filter((x) => x.d !== 0).sort((x, y) => y.d - x.d).map((x) => ({ ...x, rotulo: rotEixo(x.k) }));
-  const tabEixo = cartao({ titulo: 'Por grupo de causa', sub: `Causas relacionadas${estado.codigo ? ` · dentro do código ${estado.codigo}` : ''} · clique para ver o grupo` },
+  const tabEixo = semCausa ? cartao({ titulo: 'Por grupo de causa', sub: 'Comparação de causas indisponível' },
+    h('p', { class: 'vazio', text: `${mesNomeCap(falta('obs', b) ? b : a)} veio da extração do sistema, sem a observação do técnico — não dá para comparar causas entre os meses sem distorcer. Códigos e cidades acima estão completos.` })) : cartao({ titulo: 'Por grupo de causa', sub: `Causas relacionadas${estado.codigo ? ` · dentro do código ${estado.codigo}` : ''} · clique para ver o grupo` },
     tabelaComparativa(ve, { mesA: a, mesB: b, rotuloCol: 'Grupo de causa', onclick: (x) => navegar('causas', {}, { rolar: `eixo-${x.k}` }) }));
 
   const totais = meses.map((m) => ({ m, n: filtrar(regsMes(m)).length }));
@@ -1294,6 +1309,10 @@ function renderShell() {
   $('#btn-limpar').hidden = !ativos;
   $('#rodape-fonte').textContent = `Fonte: ${meta.fonte} (aba ${meta.aba}) · processado em ${meta.gerado_em.slice(8, 10)}/${meta.gerado_em.slice(5, 7)}/${meta.gerado_em.slice(0, 4)} · ${fInt(meta.total_linhas)} visitas no mês.`;
   renderTrilha();
+  const aviso = $('#aviso-mes');
+  const sem = falta('obs') && ['geral', 'codigos', 'causas', 'cidades', 'reincidencia'].includes(estado.view);
+  aviso.hidden = !sem;
+  if (sem) aviso.replaceChildren(h('strong', { text: `${meta.rotulo}: dados da extração do sistema.` }), ' Volume, códigos, cidades e o comparativo estão completos. Sem a observação do técnico, o motivo só aparece quando o próprio código indica a causa (ex.: 106 = cliente ausente) — o resto fica como “Sem informação”. Reincidência e improdutivas não vêm nessa extração.');
 }
 
 /** Botão Voltar + "Vendo: Cidade Avaré × · Código 566 ×" (cada × desfaz aquele filtro). */
