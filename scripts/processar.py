@@ -120,6 +120,10 @@ def parceira_curta(nome):
     n = nome.upper()
     if n.startswith("SCRIPT"):
         return "SCRIPT"
+    if n.startswith("BASIC"):
+        return "BASIC"
+    if "PSNET" in n:
+        return "MLI_GAR-PSNET"  # mesmo nome da planilha de acompanhamento (out/26)
     return n
 
 

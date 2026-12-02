@@ -20,7 +20,8 @@ profissional e "encantar", no computador e no celular. Idioma de tudo: **portugu
 - Texto vindo dos dados entra no DOM só via `textContent` (função `h()` em `app.js`). Nunca `innerHTML`.
 - CSP restritiva (só `'self'`): **nada de CDN**. Fonte Plus Jakarta Sans é auto-hospedada (`assets/fonts`, OFL).
 
-**Meses publicados:** DDD 18 = out/26 (planilha com observação) e nov/26 (extração do sistema); DDD 14 = set/26 e out/26.
+**Meses publicados:** DDD 18 = out/26 (planilha com observação) e nov/26 (extração do sistema `Pasta2.xlsx`);
+DDD 14 = set/26 e out/26 (planilhas com observação) e nov/26 (extração do sistema `Pasta3.xlsx`, `--ddd 14 --mes 2026-11`).
 
 ## Estrutura
 
@@ -131,7 +132,9 @@ Peça ao Richard a planilha com observação sempre que possível.
 - Base de assinantes por DDD (total e por área) — para taxa de VT e p.p.
 - Dicionário oficial dos códigos. (`AREA PRESIDENTE` = Presidente Bernardes — confirmado na extração de nov/26.)
 - DDD 18 nov/26 veio sem observação: pedir a planilha de acompanhamento com observação para ter o motivo.
-- Parceira "C F EMPREEND ELETR TEL E SERV" (extração) = CANTOIA? Confirmar para unificar com outubro.
+- Parceiras na extração: "BASIC TELECOM…" → BASIC e "PSNET TELECOM" → MLI_GAR-PSNET (`parceira_curta` em processar.py).
+  "C F EMPREEND ELETR TEL E SERV" (DDD 18 e 14) = CANTOIA? Confirmar para unificar com outubro.
+- DDD 14 nov/26 também veio sem observação: pedir a planilha de acompanhamento.
 - DDD14set linha 150: só observação, demais colunas vazias — dado deslocado na planilha original.
 
 ## Convenções
